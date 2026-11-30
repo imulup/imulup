@@ -267,8 +267,16 @@ touch "$PWD/probe" && echo checkout-writable
             "timed-out step still running: {status}"
         );
 
-        // A Pulumi CLI downloaded by imulup runs as the step user, who can't modify it, even when
-        // imulup's umask would have made it private.
+        check_downloaded_pulumi(data, &dir, env).await;
+
+        // Closing the PR removes the step user's checkout.
+        ws.delete("acme/infra", 1).await.unwrap();
+        assert!(!dir.exists());
+    }
+
+    /// A Pulumi CLI downloaded by imulup runs as the step user, who can't modify it, even when
+    /// imulup's umask would have made it private.
+    async fn check_downloaded_pulumi(data: &Path, dir: &Path, env: StepEnv) {
         let bin_dir = install_fake_pulumi(data).await;
         let env = StepEnv {
             timeout: Duration::from_secs(30),
@@ -282,14 +290,10 @@ touch "$PWD/probe" && echo checkout-writable
                 d = bin_dir.display()
             ),
         };
-        let r = run_steps(&[check], &dir, &env).await;
+        let r = run_steps(&[check], dir, &env).await;
         assert!(r.success, "{}", r.output);
         assert!(r.output.contains("privsep-pulumi-ok"), "{}", r.output);
         assert!(!r.output.contains("LEAK"), "{}", r.output);
-
-        // Closing the PR removes the step user's checkout.
-        ws.delete("acme/infra", 1).await.unwrap();
-        assert!(!dir.exists());
     }
 
     /// Installs a fake Pulumi 9.9.9 through imulup's downloader, from a local release server.
