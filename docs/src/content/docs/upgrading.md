@@ -13,6 +13,15 @@ docker compose -f deploy/compose.yaml pull
 docker compose -f deploy/compose.yaml up -d
 ```
 
+## Unreleased
+
+- **New:** [Pulumi versions](/pulumi/versions/). Set `pulumi_version` in `imulup.yaml`, per repository or per
+  project, or `--pulumi-version` on the server. imulup then downloads that Pulumi CLI, verifies its checksum, and
+  caches it under `<data-dir>/tools/`.
+
+Nothing changes unless you set a version. Downloading needs access to `get.pulumi.com`, or a mirror set with
+`--pulumi-download-url`.
+
 ## 0.4.0
 
 - **Fixed:** `pulumi install` and other tools that list parent directories failed with

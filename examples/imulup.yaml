@@ -2,6 +2,9 @@
 version: 1
 # Merge the PR once every planned project is applied (overrides the server's --automerge).
 automerge: true
+# Download and use this Pulumi CLI version (overrides the server's --pulumi-version).
+# Projects can set their own pulumi_version too.
+pulumi_version: 3.277.0
 projects:
   - name: network-prod
     dir: network

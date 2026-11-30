@@ -45,7 +45,9 @@ Set exactly one of `--gh-token` or `--gh-app-id`.
 | `--bind` | `IMULUP_BIND` | `0.0.0.0` | Address to listen on. |
 | `--port` | `IMULUP_PORT` | `4141` | Port to listen on. |
 | `--data-dir` | `IMULUP_DATA_DIR` | `./imulup-data` (`/data` in the images) | Lock state, git mirrors and PR checkouts. |
-| `--pulumi-bin` | `IMULUP_PULUMI_BIN` | `pulumi` | The Pulumi CLI to run. |
+| `--pulumi-bin` | `IMULUP_PULUMI_BIN` | `pulumi` | The Pulumi CLI to run for projects without a [Pulumi version](/pulumi/versions/). |
+| `--pulumi-version` | `IMULUP_PULUMI_VERSION` | unset | Download and use this Pulumi CLI version, such as `3.277.0`, for repos that don't set `pulumi_version`. Empty disables it. |
+| `--pulumi-download-url` | `IMULUP_PULUMI_DOWNLOAD_URL` | `https://get.pulumi.com` | Where Pulumi releases are downloaded from: `get.pulumi.com`, or a mirror with the same `/releases/sdk/` layout. |
 | `--server-user` | `IMULUP_SERVER_USER` | unset (`imulup` in the images) | Switch to this user after startup. Needs root. Linux only. Empty disables it. |
 | `--step-user` | `IMULUP_STEP_USER` | unset (`imulup-runner` in the images) | Run checkouts and steps as this user. Empty disables it. See [Privilege separation](/security/privilege-separation/). |
 

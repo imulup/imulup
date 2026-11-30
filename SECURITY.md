@@ -36,4 +36,5 @@ Issues in scope include, for example:
   logs, or the environment of user code)
 - escaping the per-PR workspace with paths from `imulup.yaml` or PR content
 - with `--step-user`, step code reading imulup's secrets, state, or memory, or regaining privileges
+- running a Pulumi CLI that imulup didn't verify against its checksum, or step code changing a downloaded CLI
 - denial of service against the server from unauthenticated webhook requests

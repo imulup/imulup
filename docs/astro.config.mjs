@@ -29,7 +29,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Pulumi',
-					items: ['pulumi/backends', 'pulumi/credentials', 'pulumi/stacks'],
+					items: ['pulumi/versions', 'pulumi/backends', 'pulumi/credentials', 'pulumi/stacks'],
 				},
 				{
 					label: 'Usage',

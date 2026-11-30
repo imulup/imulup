@@ -67,6 +67,17 @@ installation.
 
 ## Plans fail
 
+**`installing Pulumi 3.277.0: …`**
+
+imulup couldn't download or check the [Pulumi version](/pulumi/versions/) the project asks for. The message says why:
+
+- `fetching … returned 404 Not Found`: the version doesn't exist. Check it on the
+  [Pulumi releases page](https://github.com/pulumi/pulumi/releases).
+- `fetching …: error sending request`: the host can't reach `get.pulumi.com`. Allow it, or set up a
+  [mirror](/pulumi/versions/#mirrors-and-air-gapped-hosts).
+- `checksum mismatch`: the download didn't match Pulumi's checksum. imulup discarded it. Retry, and if it persists,
+  check any proxy or mirror in between.
+
 **`error: no stack named 'dev' found`**
 
 The stack doesn't exist in the backend. Create it with `pulumi stack init`, or add

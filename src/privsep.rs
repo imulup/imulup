@@ -49,6 +49,7 @@ pub fn is_root() -> bool {
 ///   working directory, so the step user must be able to list it; it only holds the entries below.
 /// * `<data_dir>/state.json`: server user, `0600`
 /// * `<data_dir>/mirrors`: server user, `0755`, read-only to the step user
+/// * `<data_dir>/tools`: server user, `0755`: downloaded Pulumi CLIs, run but not writable by steps
 /// * `<data_dir>/repos`: step user, `0755`, readable by imulup for `imulup.yaml`
 ///
 /// Trees left by an earlier version (or a different user) are re-owned.
@@ -67,6 +68,11 @@ pub fn prepare_data_dir(data_dir: &Path, server: &Identity, step: Option<&Identi
     std::fs::create_dir_all(&mirrors)?;
     own_tree(&mirrors, server)?;
     own(&mirrors, server, 0o755)?;
+
+    let tools = data_dir.join("tools");
+    std::fs::create_dir_all(&tools)?;
+    own_tree(&tools, server)?;
+    own(&tools, server, 0o755)?;
 
     let repos = data_dir.join("repos");
     std::fs::create_dir_all(&repos)?;

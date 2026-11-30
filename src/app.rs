@@ -5,12 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use tokio::sync::Mutex as AsyncMutex;
 use tracing::{error, info, warn};
 
 use crate::command::{self, CommandKind, Parsed, ProjectFilter};
 use crate::config::ServerConfig;
+use crate::pulumi_versions::PulumiVersions;
 use crate::render::{self, Outcome, ProjectResult};
 use crate::repo_config::{self, Project, RepoConfig, Requirement, normalize};
 use crate::runner::{self, StepEnv};
@@ -45,6 +46,7 @@ pub struct App {
     pub vcs: Arc<dyn Vcs>,
     pub store: Store,
     pub workspaces: Workspaces,
+    pulumi_versions: PulumiVersions,
     /// Serializes all work on a given PR.
     pr_locks: std::sync::Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
 }
@@ -56,14 +58,24 @@ struct Checkout {
 }
 
 impl App {
-    pub fn new(cfg: ServerConfig, vcs: Arc<dyn Vcs>, store: Store, workspaces: Workspaces) -> Self {
-        Self {
+    pub fn new(
+        cfg: ServerConfig,
+        vcs: Arc<dyn Vcs>,
+        store: Store,
+        workspaces: Workspaces,
+    ) -> Result<Self> {
+        if let Some(v) = cfg.pulumi_version() {
+            crate::pulumi_versions::validate_version(v).context("--pulumi-version")?;
+        }
+        let pulumi_versions = PulumiVersions::new(&cfg.data_dir, &cfg.pulumi_download_url)?;
+        Ok(Self {
             cfg,
             vcs,
             store,
             workspaces,
+            pulumi_versions,
             pr_locks: std::sync::Mutex::default(),
-        }
+        })
     }
 
     fn pr_mutex(&self, repo: &str, number: u64) -> Arc<AsyncMutex<()>> {
@@ -320,9 +332,22 @@ impl App {
             .collect()
     }
 
-    fn step_env(&self, pull: &PullRequest, p: &Project, user: &str) -> StepEnv {
-        StepEnv {
-            pulumi_bin: self.cfg.pulumi_bin.clone(),
+    /// The environment for `p`'s steps. Downloads the project's Pulumi version first, if it has
+    /// one and it isn't cached yet.
+    async fn step_env(&self, pull: &PullRequest, p: &Project, user: &str) -> Result<StepEnv> {
+        let version = p
+            .pulumi_version
+            .as_deref()
+            .or_else(|| self.cfg.pulumi_version());
+        let (pulumi_bin, path_prepend) = match version {
+            Some(v) => {
+                let dir = self.pulumi_versions.ensure(v).await?;
+                (dir.join("pulumi").display().to_string(), Some(dir))
+            }
+            None => (self.cfg.pulumi_bin.clone(), None),
+        };
+        Ok(StepEnv {
+            pulumi_bin,
             stack: p.stack.clone(),
             project: p.id(),
             dir: p.dir.clone(),
@@ -332,6 +357,25 @@ impl App {
             user: user.to_string(),
             timeout: Duration::from_secs(self.cfg.step_timeout_secs),
             run_as: self.workspaces.step_user().cloned(),
+            path_prepend,
+        })
+    }
+
+    /// Runs `steps` for `p`, or fails without running them if the Pulumi CLI can't be set up.
+    async fn run_project_steps(
+        &self,
+        steps: &[crate::repo_config::Step],
+        dir: &std::path::Path,
+        pull: &PullRequest,
+        p: &Project,
+        user: &str,
+    ) -> runner::StepResult {
+        match self.step_env(pull, p, user).await {
+            Ok(env) => runner::run_steps(steps, dir, &env).await,
+            Err(e) => runner::StepResult {
+                output: format!("{e:#}"),
+                success: false,
+            },
         }
     }
 
@@ -378,12 +422,9 @@ impl App {
             } else {
                 let dir = co.root.join(&p.dir);
                 if dir.is_dir() {
-                    let r = runner::run_steps(
-                        &p.workflow.plan.steps,
-                        &dir,
-                        &self.step_env(pull, p, user),
-                    )
-                    .await;
+                    let r = self
+                        .run_project_steps(&p.workflow.plan.steps, &dir, pull, p, user)
+                        .await;
                     let has_changes = if r.success {
                         runner::preview_has_changes(&r.output)
                     } else {
@@ -460,26 +501,25 @@ impl App {
         let mut approved: Option<bool> = None;
         let mut results = Vec::new();
         for p in projects {
-            let outcome = if let Some(reason) =
-                self.check_apply(pull, p, user, &mut approved).await?
-            {
-                Outcome::Skipped { reason }
-            } else {
-                let dir = co.root.join(&p.dir);
-                let r =
-                    runner::run_steps(&p.workflow.apply.steps, &dir, &self.step_env(pull, p, user))
-                        .await;
-                if r.success {
-                    self.store
-                        .mark_applied(&pull.repo, pull.number, &p.dir, &p.stack)?;
-                    Outcome::Success {
-                        output: r.output,
-                        has_changes: None,
-                    }
+            let outcome =
+                if let Some(reason) = self.check_apply(pull, p, user, &mut approved).await? {
+                    Outcome::Skipped { reason }
                 } else {
-                    Outcome::Failure { output: r.output }
-                }
-            };
+                    let dir = co.root.join(&p.dir);
+                    let r = self
+                        .run_project_steps(&p.workflow.apply.steps, &dir, pull, p, user)
+                        .await;
+                    if r.success {
+                        self.store
+                            .mark_applied(&pull.repo, pull.number, &p.dir, &p.stack)?;
+                        Outcome::Success {
+                            output: r.output,
+                            has_changes: None,
+                        }
+                    } else {
+                        Outcome::Failure { output: r.output }
+                    }
+                };
             results.push(ProjectResult {
                 project: p.id(),
                 selector: p.selector(),

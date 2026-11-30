@@ -27,6 +27,9 @@ has a plan for a stack, that stack is locked so no other PR can plan or apply it
   protection rules still apply. `--automerge-method` picks `merge` (the default), `squash`, or `rebase`. If GitHub
   refuses the merge, imulup comments with the reason.
 * **Commit statuses.** imulup sets `imulup/plan` and `imulup/apply` statuses. Mark them as required checks to block merging until changes are applied.
+* **Pulumi versions.** Pin a Pulumi CLI version per project, per repo (`pulumi_version` in `imulup.yaml`), or
+  server-wide (`--pulumi-version`). imulup downloads it from `get.pulumi.com` (or `--pulumi-download-url`), checks its
+  SHA-256, and caches it in `<data-dir>/tools/`. Without a version, imulup runs `--pulumi-bin`.
 * **Lock view.** `GET /` shows an HTML table of the locks. `GET /api/locks` returns them as JSON.
 
 ## PR comment commands
@@ -53,6 +56,7 @@ By default, only users with write access to the repo can run commands. Turn this
 ```yaml
 version: 1
 automerge: true                 # optional; overrides the server's --automerge for this repo
+pulumi_version: 3.277.0         # optional; download this Pulumi CLI (per project too)
 projects:
   - name: network-prod          # optional; enables `-p network-prod`
     dir: network
@@ -206,6 +210,7 @@ This works on Linux only.
    | `state.json` | server | `0600` | |
    | `mirrors/` | server | `0755` | |
    | `repos/` | step | `0755` | |
+   | `tools/` | server | `0755` | downloaded Pulumi CLIs: steps run them but can't change them |
 
 2. imulup switches permanently to the server user. It keeps only `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL`, to start and
    stop steps as the step user, and sets `no_new_privs`.

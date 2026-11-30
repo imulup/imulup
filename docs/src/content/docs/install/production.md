@@ -64,8 +64,9 @@ Everything imulup keeps is under `IMULUP_DATA_DIR` (`/data` in the images):
 | `state.json` | Locks and plan records. Written atomically on every change. |
 | `mirrors/<owner>/<repo>.git` | Bare mirrors of each repository, fetched with credentials. |
 | `repos/<owner>/<repo>/<pr>` | One working tree per open PR. Deleted when the PR closes. |
+| `tools/pulumi/<version>` | Downloaded [Pulumi CLI versions](/pulumi/versions/), about 270 MB each. |
 
-Only `state.json` matters. The mirrors and checkouts are caches: imulup recreates them on the next fetch. If you lose
+Only `state.json` matters. The mirrors, checkouts and downloaded CLIs are caches: imulup recreates them on the next fetch. If you lose
 `state.json`, every lock and plan is dropped, and open PRs just need a fresh `imulup plan`.
 
 Pulumi's own state isn't here. It lives in your [Pulumi backend](/pulumi/backends/).
