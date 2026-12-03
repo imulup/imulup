@@ -1,13 +1,15 @@
 # Builds every imulup image variant.
 #
-#   docker buildx bake                     # all variants, local platform, loaded into docker
-#   docker buildx bake nodejs              # one variant
+#   docker buildx bake --load              # all variants, local platform, loaded into docker
+#   docker buildx bake --load nodejs       # one variant
 #   VERSION=0.2.0 REGISTRY=ghcr.io/acme docker buildx bake --push \
 #     --set '*.platform=linux/amd64,linux/arm64'
 #
 # Tags produced for VERSION=0.2.0:
-#   full:   imulup:0.2.0, imulup:latest
+#   base:   imulup:0.2.0, imulup:latest
 #   <lang>: imulup:0.2.0-<lang>, imulup:<lang>
+#
+# No image bundles the Pulumi CLI; PULUMI_VERSION becomes the images' default IMULUP_PULUMI_VERSION.
 
 variable "REGISTRY" {
   default = ""
@@ -35,7 +37,7 @@ function "repo" {
 }
 
 group "default" {
-  targets = ["full", "lang"]
+  targets = ["base", "lang"]
 }
 
 target "_common" {
@@ -49,10 +51,10 @@ target "_common" {
   }
 }
 
-target "full" {
+target "base" {
   inherits = ["_common"]
   args = {
-    PULUMI_IMAGE = "pulumi/pulumi"
+    VARIANT = "base"
   }
   tags = ["${repo()}:${VERSION}", "${repo()}:latest"]
 }
@@ -64,7 +66,7 @@ target "lang" {
     lang = LANGUAGES
   }
   args = {
-    PULUMI_IMAGE = "pulumi/pulumi-${lang}"
+    VARIANT = lang
   }
   tags = ["${repo()}:${VERSION}-${lang}", "${repo()}:${lang}"]
 }
