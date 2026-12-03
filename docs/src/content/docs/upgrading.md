@@ -19,8 +19,22 @@ docker compose -f deploy/compose.yaml up -d
   project, or `--pulumi-version` on the server. imulup then downloads that Pulumi CLI, verifies its checksum, and
   caches it under `<data-dir>/tools/`.
 
-Nothing changes unless you set a version. Downloading needs access to `get.pulumi.com`, or a mirror set with
-`--pulumi-download-url`.
+- **Changed: the Docker images.** They no longer bundle the Pulumi CLI, and they're built on slim language images
+  instead of `pulumi/pulumi-*`. See [Docker](/install/docker/#images).
+
+When upgrading:
+
+1. **`imulup:<version>` and `latest` are now the `base` image**, with no language runtime. It used to have every
+   language. If your programs aren't Pulumi YAML, switch to a language tag such as `<version>-nodejs`, or
+   [build your own image](/install/docker/#adding-tools) from `base`.
+2. **The images download the Pulumi CLI on first use.** They set `IMULUP_PULUMI_VERSION` to the Pulumi version
+   they were built with, so the first plan after an upgrade downloads it (about 100 MB) into `/data/tools/`. The host
+   needs access to `get.pulumi.com`, or a mirror set with `IMULUP_PULUMI_DOWNLOAD_URL`. For hosts without internet
+   access, see [Pulumi versions](/pulumi/versions/#mirrors-and-air-gapped-hosts).
+3. **The images are now based on Debian 13 (trixie).** Language versions match Pulumi's own images: Node.js 26,
+   Python 3.13, Go 1.26, .NET 8 and Java 21. Workflows that depend on other versions need a custom image.
+
+Outside Docker, nothing changes unless you set a Pulumi version.
 
 ## 0.4.0
 

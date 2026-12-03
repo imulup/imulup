@@ -145,25 +145,28 @@ Run `imulup --help` to see every flag. Each flag also has an `IMULUP_*` environm
 
 ### Docker
 
-Images come in a "full" variant with every Pulumi language runtime, and a slim variant per language:
+Images come in a `base` variant with no language runtime (Pulumi YAML programs only, or a base for your own image)
+and one per Pulumi language. None of them bundle the Pulumi CLI: imulup downloads the version in
+`IMULUP_PULUMI_VERSION`, which each image sets to the Pulumi version it was built with, into `/data/tools/` on first use.
 
-| Tag | Base | Size (arm64) |
+| Tag | Toolchain | Size (amd64) |
 | --- | --- | --- |
-| `imulup:<version>`, `imulup:latest` | `pulumi/pulumi` (all languages) | ~14 GB |
-| `imulup:<version>-nodejs`, `imulup:nodejs` | `pulumi/pulumi-nodejs` | ~1.2 GB |
-| `imulup:<version>-python`, `imulup:python` | `pulumi/pulumi-python` | ~0.8 GB |
-| `imulup:<version>-go`, `imulup:go` | `pulumi/pulumi-go` | ~0.8 GB |
-| `imulup:<version>-dotnet`, `imulup:dotnet` | `pulumi/pulumi-dotnet` | ~1.4 GB |
-| `imulup:<version>-java`, `imulup:java` | `pulumi/pulumi-java` | ~1.8 GB |
+| `imulup:<version>`, `imulup:latest` | none (Pulumi YAML) | ~290 MB |
+| `imulup:<version>-nodejs`, `imulup:nodejs` | Node.js 26, npm, pnpm, Yarn | ~560 MB |
+| `imulup:<version>-python`, `imulup:python` | Python 3.13, pip, uv, Poetry | ~520 MB |
+| `imulup:<version>-go`, `imulup:go` | Go 1.26 | ~640 MB |
+| `imulup:<version>-dotnet`, `imulup:dotnet` | .NET SDK 8.0 | ~1.1 GB |
+| `imulup:<version>-java`, `imulup:java` | OpenJDK 21, Maven, Gradle | ~1 GB |
 
-Every variant uses the same Pulumi version, which `PULUMI_VERSION` in `docker-bake.hcl` pins. Build them with
-[Bake](https://docs.docker.com/build/bake/):
+Build them with [Bake](https://docs.docker.com/build/bake/). `PULUMI_VERSION` in `docker-bake.hcl` sets the default
+Pulumi version, and `scripts/smoke-test-image.sh` previews a Pulumi template project in an image:
 
 ```sh
 docker buildx bake --load                # all variants for the local platform
 docker buildx bake --load nodejs         # just one
 VERSION=0.2.0 REGISTRY=ghcr.io/acme docker buildx bake --push \
   --set '*.platform=linux/amd64,linux/arm64'
+scripts/smoke-test-image.sh imulup:nodejs typescript
 ```
 
 Pushing a `v*` git tag runs `.github/workflows/release.yml`, which publishes every variant for amd64 and arm64 to

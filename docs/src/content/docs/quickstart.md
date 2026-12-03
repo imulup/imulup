@@ -100,11 +100,11 @@ docker run --rm -p 4141:4141 \
   -e PULUMI_CONFIG_PASSPHRASE=quickstart \
   -v "$PWD/app.pem:/run/secrets/app.pem:ro" \
   -v imulup-quickstart:/data \
-  ghcr.io/imulup/imulup:python
+  ghcr.io/imulup/imulup:latest
 ```
 
-Replace the app ID, secret and repository with your own. Any image variant works, because the Pulumi YAML runtime is
-in all of them. The `python` variant is one of the smallest.
+Replace the app ID, secret and repository with your own. The `latest` image has no language runtime, which is all a
+Pulumi YAML program needs. imulup downloads the Pulumi CLI the first time it plans.
 
 You should see:
 

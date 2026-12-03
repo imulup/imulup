@@ -3,32 +3,44 @@ title: Docker
 description: The imulup container images, and running them with Docker Compose.
 ---
 
-Docker is the recommended way to run imulup. The images include the Pulumi CLI and language runtimes, and they
-come with [privilege separation](/security/privilege-separation/) already set up.
+Docker is the recommended way to run imulup. The images include a language toolchain, and they come with
+[privilege separation](/security/privilege-separation/) already set up.
 
 ## Images
 
-Images are published to `ghcr.io/imulup/imulup` for `linux/amd64` and `linux/arm64`. There is a "full" variant with
-every Pulumi language runtime, and a slim variant per language:
+Images are published to `ghcr.io/imulup/imulup` for `linux/amd64` and `linux/arm64`. There's one per Pulumi language,
+plus a `base` image with no language runtime:
 
-| Tag | Base | Size (arm64) |
+| Tag | Toolchain | Size (amd64) |
 | --- | --- | --- |
-| `<version>`, `latest` | `pulumi/pulumi` (all languages) | ~14 GB |
-| `<version>-nodejs`, `nodejs` | `pulumi/pulumi-nodejs` | ~1.2 GB |
-| `<version>-python`, `python` | `pulumi/pulumi-python` | ~0.8 GB |
-| `<version>-go`, `go` | `pulumi/pulumi-go` | ~0.8 GB |
-| `<version>-dotnet`, `dotnet` | `pulumi/pulumi-dotnet` | ~1.4 GB |
-| `<version>-java`, `java` | `pulumi/pulumi-java` | ~1.8 GB |
+| `<version>`, `latest` | none: Pulumi YAML programs only | ~290 MB |
+| `<version>-nodejs`, `nodejs` | Node.js 26, npm, pnpm 10, Yarn 1 | ~560 MB |
+| `<version>-python`, `python` | Python 3.13, pip, uv, Poetry | ~520 MB |
+| `<version>-go`, `go` | Go 1.26 | ~640 MB |
+| `<version>-dotnet`, `dotnet` | .NET SDK 8.0 | ~1.1 GB |
+| `<version>-java`, `java` | OpenJDK 21, Maven, Gradle | ~1 GB |
 
-`<version>` has no `v` prefix, for example `0.4.0-python`. Pin a version tag in production so an upgrade only
+`<version>` has no `v` prefix, for example `0.5.0-python`. Pin a version tag in production so an upgrade only
 happens when you choose it.
 
-Every variant uses the same Pulumi CLI version. Pulumi YAML programs work in any variant.
+All images are based on Debian 13 (trixie), and their language versions match Pulumi's own images. Pulumi YAML programs
+work in every image. If a repository mixes languages, or needs other versions or tools, [build your own image](#adding-tools).
+
+### The Pulumi CLI
+
+The images don't include the Pulumi CLI. Each image sets `IMULUP_PULUMI_VERSION` to the Pulumi version it was built
+with. imulup downloads that version the first time it plans, checks it, and keeps it in `/data/tools/`, so it survives
+restarts as long as `/data` is a volume. Repos can pick another version with `pulumi_version` in `imulup.yaml`. See
+[Pulumi versions](/pulumi/versions/).
+
+The host therefore needs access to `get.pulumi.com`, or a mirror. Java programs also download Pulumi's Java language
+plugin into the step user's home directory the first time they run after the container starts.
 
 ### What's in the image
 
 - `/usr/local/bin/imulup` is the entrypoint. Pass flags as arguments, or set `IMULUP_*` environment variables.
-- `IMULUP_DATA_DIR=/data` is declared as a volume. It holds the lock state, git mirrors and PR checkouts.
+- `IMULUP_DATA_DIR=/data` is declared as a volume. It holds the lock state, git mirrors, PR checkouts and the
+  downloaded Pulumi CLIs.
 - Port `4141` is exposed.
 - There are two users:
   - `imulup` (uid 10001) runs the server.
@@ -119,25 +131,41 @@ docker run -d --name imulup -p 4141:4141 \
   -e IMULUP_GH_APP_KEY_FILE=/run/secrets/app.pem \
   -v /etc/imulup/app.pem:/run/secrets/app.pem:ro \
   -v imulup-data:/data \
-  ghcr.io/imulup/imulup:0.4.0-python
+  ghcr.io/imulup/imulup:0.5.0-python
+```
+
+## Adding tools
+
+To add tools your workflows need, such as a cloud CLI or a second language, build on top of a published image. Start
+from `base` and install what you need, or from the closest language image:
+
+```dockerfile
+FROM ghcr.io/imulup/imulup:0.5.0-nodejs
+RUN apt-get update && apt-get install -y --no-install-recommends awscli \
+    && rm -rf /var/lib/apt/lists/*
+```
+
+Install tools system-wide as root, as above. Workflow steps run as `imulup-runner` and can't.
+
+To bake the Pulumi CLI into your image instead of downloading it, for a host without internet access, say, install it
+on the `PATH` and unset the default version:
+
+```dockerfile
+FROM ghcr.io/imulup/imulup:0.5.0-python
+RUN curl -fsSL https://get.pulumi.com/ | sh -s -- --version 3.277.0 --install-root /opt/pulumi --no-edit-path
+ENV PATH=/opt/pulumi/bin:$PATH \
+    IMULUP_PULUMI_VERSION=
 ```
 
 ## Building the images
 
 The images are built from one `Dockerfile` with [Bake](https://docs.docker.com/build/bake/). `PULUMI_VERSION` in
-`docker-bake.hcl` pins the Pulumi CLI for every variant.
+`docker-bake.hcl` sets the images' default Pulumi version.
 
 ```sh
 docker buildx bake --load                # all variants for the local platform
 docker buildx bake --load nodejs         # just one
-VERSION=0.4.0 REGISTRY=ghcr.io/acme docker buildx bake --push \
+VERSION=0.5.0 REGISTRY=ghcr.io/acme docker buildx bake --push \
   --set '*.platform=linux/amd64,linux/arm64'
-```
-
-To add tools your workflows need, such as a cloud CLI, build on top of a published image:
-
-```dockerfile
-FROM ghcr.io/imulup/imulup:0.4.0-nodejs
-RUN apt-get update && apt-get install -y --no-install-recommends awscli \
-    && rm -rf /var/lib/apt/lists/*
+scripts/smoke-test-image.sh imulup:python python   # build a Pulumi template project and preview it
 ```
