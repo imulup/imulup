@@ -28,6 +28,7 @@ mod linux {
     use std::time::Duration;
 
     use imulup::privsep::{self, Identity};
+    use imulup::pulumi_versions::{PulumiVersions, archive_name};
     use imulup::repo_config::Step;
     use imulup::runner::{StepEnv, run_steps};
     use imulup::state::{Lock, Store};
@@ -143,6 +144,7 @@ mod linux {
         privsep::prepare_data_dir(&data, &server, Some(&steps_user)).unwrap();
         assert_eq!(mode(&data), 0o755);
         assert_eq!(mode(&data.join("state.json")), 0o600);
+        assert_eq!(mode(&data.join("tools")), 0o755);
         assert_eq!(
             data.join("repos/acme/old/9/file").metadata().unwrap().uid(),
             steps_user.uid,
@@ -221,6 +223,7 @@ touch "$PWD/probe" && echo checkout-writable
             user: "alice".into(),
             timeout: Duration::from_secs(30),
             run_as: Some(steps_user.clone()),
+            path_prepend: None,
         };
         let r = run_steps(&[Step::Run { run: probe }], &dir, &env).await;
         let out = r.output;
@@ -264,8 +267,82 @@ touch "$PWD/probe" && echo checkout-writable
             "timed-out step still running: {status}"
         );
 
+        check_downloaded_pulumi(data, &dir, env).await;
+
         // Closing the PR removes the step user's checkout.
         ws.delete("acme/infra", 1).await.unwrap();
         assert!(!dir.exists());
+    }
+
+    /// A Pulumi CLI downloaded by imulup runs as the step user, who can't modify it, even when
+    /// imulup's umask would have made it private.
+    async fn check_downloaded_pulumi(data: &Path, dir: &Path, env: StepEnv) {
+        let bin_dir = install_fake_pulumi(data).await;
+        let env = StepEnv {
+            timeout: Duration::from_secs(30),
+            path_prepend: Some(bin_dir.clone()),
+            ..env
+        };
+        let check = Step::Run {
+            run: format!(
+                "pulumi; touch {d}/pulumi 2>/dev/null && echo LEAK-tools-write || echo tools-write-denied; \
+                 touch {d}/new 2>/dev/null && echo LEAK-tools-create || echo tools-create-denied",
+                d = bin_dir.display()
+            ),
+        };
+        let r = run_steps(&[check], dir, &env).await;
+        assert!(r.success, "{}", r.output);
+        assert!(r.output.contains("privsep-pulumi-ok"), "{}", r.output);
+        assert!(!r.output.contains("LEAK"), "{}", r.output);
+    }
+
+    /// Installs a fake Pulumi 9.9.9 through imulup's downloader, from a local release server.
+    async fn install_fake_pulumi(data: &Path) -> PathBuf {
+        use sha2::{Digest, Sha256};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let tree = tmp.path().join("release/pulumi");
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(tree.join("pulumi"), "#!/bin/sh\necho privsep-pulumi-ok\n").unwrap();
+        std::fs::set_permissions(tree.join("pulumi"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        let archive = tmp.path().join("pulumi.tar.gz");
+        sh(
+            &tmp.path().join("release"),
+            &format!("tar -czf {} pulumi", archive.display()),
+        );
+        let bytes = std::fs::read(&archive).unwrap();
+        let sums = format!(
+            "{}  {}\n",
+            hex::encode(Sha256::digest(&bytes)),
+            archive_name("9.9.9").unwrap()
+        );
+        let router = axum::Router::new().route(
+            "/releases/sdk/{file}",
+            axum::routing::get(
+                move |axum::extract::Path(file): axum::extract::Path<String>| {
+                    let (bytes, sums) = (bytes.clone(), sums.clone());
+                    async move {
+                        if file.ends_with("checksums.txt") {
+                            sums.into_bytes()
+                        } else {
+                            bytes
+                        }
+                    }
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+
+        let old = nix::sys::stat::umask(nix::sys::stat::Mode::from_bits_truncate(0o077));
+        let dir = PulumiVersions::new(data, &url)
+            .unwrap()
+            .ensure("9.9.9")
+            .await
+            .unwrap();
+        nix::sys::stat::umask(old);
+        dir
     }
 }

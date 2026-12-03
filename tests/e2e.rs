@@ -180,7 +180,7 @@ esac
 }
 
 struct Harness {
-    _tmp: tempfile::TempDir,
+    tmp: tempfile::TempDir,
     src: PathBuf,
     bare: PathBuf,
     log: PathBuf,
@@ -226,6 +226,8 @@ impl Harness {
         ];
         let pulumi_arg = format!("--pulumi-bin={}", pulumi.display());
         args.push(&pulumi_arg);
+        let data_arg = format!("--data-dir={}", data.display());
+        args.push(&data_arg);
         args.extend(extra_args);
         let cfg = ServerConfig::parse_from(args);
         let gh = FakeGitHub::default();
@@ -235,9 +237,10 @@ impl Harness {
             Arc::new(gh.clone()),
             Store::open(&data.join("state.json")).unwrap(),
             Workspaces::new(&data, None),
-        );
+        )
+        .unwrap();
         Harness {
-            _tmp: tmp,
+            tmp,
             src,
             bare,
             log,
@@ -572,4 +575,148 @@ async fn automerge_skips_failed_plans_and_respects_repo_config() {
     h.comment(1, "alice", "imulup plan").await;
     h.comment(1, "alice", "imulup apply").await;
     assert_eq!(h.gh.0.lock().unwrap().merges.len(), 1);
+}
+
+/// Serves a fake Pulumi release (`get.pulumi.com` layout) for 3.1.0, and a 3.2.0 whose checksum
+/// doesn't match. Returns the base URL and a counter of archive downloads.
+async fn fake_pulumi_releases(dir: &Path) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    use sha2::{Digest, Sha256};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let tree = dir.join("release");
+    write(
+        tree.join("pulumi/pulumi"),
+        r#"#!/bin/sh
+echo "downloaded pulumi 3.1.0: $1"
+[ "$1" = preview ] && printf 'Resources:\n    + 1 to create\n'
+exit 0
+"#,
+    );
+    write(tree.join("pulumi/pulumi-language-nodejs"), "#!/bin/sh\n");
+    sh_cmd(
+        &tree,
+        "chmod +x pulumi/pulumi pulumi/pulumi-language-nodejs",
+    );
+    let archive = dir.join("release.tar.gz");
+    sh_cmd(&tree, &format!("tar -czf {} pulumi", archive.display()));
+    let bytes = std::fs::read(&archive).unwrap();
+    let good = hex::encode(Sha256::digest(&bytes));
+
+    let name = |v: &str| imulup::pulumi_versions::archive_name(v).unwrap();
+    let sums_310 = format!("{good}  {}\n", name("3.1.0"));
+    let sums_320 = format!("{}  {}\n", "0".repeat(64), name("3.2.0"));
+    let downloads = Arc::new(AtomicUsize::new(0));
+    let counter = downloads.clone();
+    let (a310, a320) = (name("3.1.0"), name("3.2.0"));
+    let router = axum::Router::new().route(
+        "/releases/sdk/{file}",
+        axum::routing::get(
+            move |axum::extract::Path(file): axum::extract::Path<String>| {
+                let (bytes, sums_310, sums_320, counter) = (
+                    bytes.clone(),
+                    sums_310.clone(),
+                    sums_320.clone(),
+                    counter.clone(),
+                );
+                let (a310, a320) = (a310.clone(), a320.clone());
+                async move {
+                    if file == "pulumi-3.1.0-checksums.txt" {
+                        Ok(sums_310.into_bytes())
+                    } else if file == "pulumi-3.2.0-checksums.txt" {
+                        Ok(sums_320.into_bytes())
+                    } else if file == a310 || file == a320 {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                        Ok(bytes)
+                    } else {
+                        Err(axum::http::StatusCode::NOT_FOUND)
+                    }
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    (url, downloads)
+}
+
+fn sh_cmd(dir: &Path, cmd: &str) {
+    let ok = Command::new("sh")
+        .args(["-ec", cmd])
+        .current_dir(dir)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "{cmd}");
+}
+
+#[tokio::test]
+async fn downloads_the_pulumi_version_a_repo_asks_for() {
+    use std::sync::atomic::Ordering;
+
+    let releases = tempfile::tempdir().unwrap();
+    let (url, downloads) = fake_pulumi_releases(releases.path()).await;
+    let h = Harness::new(&[&format!("--pulumi-download-url={url}")]);
+    write(
+        h.src.join("imulup.yaml"),
+        r"
+version: 1
+pulumi_version: 3.1.0
+projects:
+  - name: dev
+    dir: infra
+    stack: dev
+    workflow: check
+  - name: prod
+    dir: infra
+    stack: prod
+    pulumi_version: v3.2.0
+workflows:
+  check:
+    plan:
+      steps:
+        - run: pulumi version
+        - preview
+",
+    );
+    sh(&h.src, &["add", "-A"]);
+    sh(&h.src, &["commit", "-q", "-m", "pin pulumi"]);
+    h.open_pr(1, &["infra/index.ts"]);
+
+    let c = h.comment(1, "alice", "imulup plan").await;
+    // `run:` steps find the downloaded CLI on PATH; builtin steps run it directly.
+    assert!(c.contains("downloaded pulumi 3.1.0: version"), "{c}");
+    assert!(c.contains("downloaded pulumi 3.1.0: preview"), "{c}");
+    assert!(c.contains("`dev` — changes pending"), "{c}");
+    // A bad checksum fails the project instead of running an unverified CLI.
+    assert!(
+        c.contains("❌ `prod` — failed") && c.contains("checksum mismatch"),
+        "{c}"
+    );
+    assert!(h.pulumi_calls().is_empty(), "--pulumi-bin must not run");
+
+    let tools = h.tmp.path().join("data/tools/pulumi");
+    assert!(tools.join("3.1.0/pulumi/pulumi").is_file());
+    assert!(!tools.join("3.2.0").exists());
+    let leftovers: Vec<_> = std::fs::read_dir(&tools)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(leftovers, ["3.1.0"]);
+
+    // The next run reuses the cached CLI.
+    let before = downloads.load(Ordering::SeqCst);
+    let c = h.comment(1, "alice", "imulup plan -p dev").await;
+    assert!(c.contains("downloaded pulumi 3.1.0: preview"), "{c}");
+    assert_eq!(downloads.load(Ordering::SeqCst), before);
+
+    // Invalid versions are rejected when the config is read.
+    write(
+        h.src.join("imulup.yaml"),
+        "version: 1\npulumi_version: latest\nprojects: [{dir: infra, stack: dev}]\n",
+    );
+    sh(&h.src, &["commit", "-q", "-am", "bad version"]);
+    h.open_pr(1, &["infra/index.ts"]);
+    let c = h.comment(1, "alice", "imulup plan").await;
+    assert!(c.contains("invalid Pulumi version `latest`"), "{c}");
 }

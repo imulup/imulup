@@ -129,6 +129,8 @@ pub struct ProjectConfig {
     #[serde(default)]
     pub apply_requirements: Vec<Requirement>,
     pub workflow: Option<String>,
+    /// Overrides the repo's `pulumi_version` for this project.
+    pub pulumi_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -138,6 +140,8 @@ pub struct RepoConfig {
     /// Overrides the server's `--automerge` for this repo.
     #[serde(default)]
     pub automerge: Option<bool>,
+    /// Pulumi CLI version for this repo's projects; overrides the server's `--pulumi-version`.
+    pub pulumi_version: Option<String>,
     #[serde(default)]
     pub projects: Vec<ProjectConfig>,
     #[serde(default)]
@@ -154,6 +158,8 @@ pub struct Project {
     pub when_modified: Vec<String>,
     pub apply_requirements: Vec<Requirement>,
     pub workflow: Workflow,
+    /// Pulumi CLI version from `imulup.yaml`, if any.
+    pub pulumi_version: Option<String>,
 }
 
 impl Project {
@@ -220,6 +226,9 @@ impl RepoConfig {
         if self.version != 1 {
             bail!("unsupported version {} (expected 1)", self.version);
         }
+        if let Some(v) = &self.pulumi_version {
+            crate::pulumi_versions::validate_version(v)?;
+        }
         let mut names = HashSet::new();
         let mut keys = HashSet::new();
         for p in &self.projects {
@@ -241,6 +250,10 @@ impl RepoConfig {
                 if !names.insert(n.clone()) {
                     bail!("project name `{n}` is used more than once");
                 }
+            }
+            if let Some(v) = &p.pulumi_version {
+                crate::pulumi_versions::validate_version(v)
+                    .with_context(|| format!("project in `{dir}`"))?;
             }
             if let Some(w) = &p.workflow
                 && !self.workflows.contains_key(w)
@@ -271,6 +284,10 @@ impl RepoConfig {
                     .as_ref()
                     .map(|w| self.workflows[w].clone())
                     .unwrap_or_default(),
+                pulumi_version: p
+                    .pulumi_version
+                    .clone()
+                    .or_else(|| self.pulumi_version.clone()),
             })
             .collect()
     }
@@ -348,6 +365,7 @@ fn auto_project(dir: String, stack: String) -> Project {
         when_modified: default_when_modified(),
         apply_requirements: vec![],
         workflow: Workflow::default(),
+        pulumi_version: None,
     }
 }
 

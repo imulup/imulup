@@ -78,9 +78,23 @@ pub struct ServerConfig {
     #[arg(long, env = "IMULUP_DATA_DIR", default_value = "./imulup-data")]
     pub data_dir: PathBuf,
 
-    /// Path to the pulumi binary.
+    /// Path to the pulumi binary, used when no Pulumi version is configured.
     #[arg(long, env = "IMULUP_PULUMI_BIN", default_value = "pulumi")]
     pub pulumi_bin: String,
+
+    /// Pulumi CLI version to download and use for repos that don't set `pulumi_version` in
+    /// `imulup.yaml`, e.g. `3.277.0`. Unset or empty: run `--pulumi-bin`.
+    #[arg(long, env = "IMULUP_PULUMI_VERSION")]
+    pub pulumi_version: Option<String>,
+
+    /// Where Pulumi CLI releases are downloaded from: get.pulumi.com or a mirror of its
+    /// `/releases/sdk/` files.
+    #[arg(
+        long,
+        env = "IMULUP_PULUMI_DOWNLOAD_URL",
+        default_value = "https://get.pulumi.com"
+    )]
+    pub pulumi_download_url: String,
 
     /// Word that prefixes PR comment commands (`imulup plan`).
     #[arg(long, env = "IMULUP_COMMAND_NAME", default_value = "imulup")]
@@ -139,6 +153,11 @@ impl ServerConfig {
     /// `--server-user`, treating an empty value as unset.
     pub fn server_user(&self) -> Option<&str> {
         self.server_user.as_deref().filter(|u| !u.is_empty())
+    }
+
+    /// `--pulumi-version`, treating an empty value as unset.
+    pub fn pulumi_version(&self) -> Option<&str> {
+        self.pulumi_version.as_deref().filter(|v| !v.is_empty())
     }
 
     /// `--step-user`, treating an empty value as unset.

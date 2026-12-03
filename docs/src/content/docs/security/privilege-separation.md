@@ -40,6 +40,7 @@ keep their caches there too.
    | `state.json` | server | `0600` | Locks and plans: server only |
    | `mirrors/` | server | `0755` | The step user can read the mirrors but not write them |
    | `repos/` | step | `0755` | PR checkouts belong to the step user |
+   | `tools/` | server | `0755` | Downloaded Pulumi CLIs: steps can run them but not change them |
 
    Files left by an earlier version, or by a different user, are re-owned.
 3. **It drops privileges permanently.** imulup switches to the server user, and keeps only `CAP_SETUID`, `CAP_SETGID`
@@ -62,7 +63,7 @@ git credentials never reach a process the step user owns.
 Steps run as the step user and **can't**:
 
 - read the app key file, `state.json`, or imulup's environment or memory
-- write to the mirrors
+- write to the mirrors, or change the Pulumi CLIs imulup downloaded
 - signal or trace imulup
 - gain privileges through setuid binaries, because `no_new_privs` is set
 

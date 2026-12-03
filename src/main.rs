@@ -90,7 +90,7 @@ async fn serve(
 
     let addr = format!("{}:{}", cfg.bind, cfg.port);
     let webhook_secret = cfg.gh_webhook_secret.clone();
-    let app = Arc::new(App::new(cfg, vcs, store, workspaces));
+    let app = Arc::new(App::new(cfg, vcs, store, workspaces)?);
     let state = Arc::new(ServerState {
         app,
         webhook_secret,

@@ -1,7 +1,7 @@
 //! Executes workflow steps (pulumi preview/up and custom `run:` commands).
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -24,6 +24,9 @@ pub struct StepEnv {
     pub timeout: Duration,
     /// Run steps as this user instead of imulup's own.
     pub run_as: Option<Identity>,
+    /// Put this directory first on steps' `PATH`: a downloaded Pulumi CLI, so `run:` steps
+    /// (`pulumi install`, say) use the same version as `preview` and `up`.
+    pub path_prepend: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -113,6 +116,21 @@ async fn run(argv: &[String], cwd: &Path, env: &StepEnv) -> StepResult {
         .env("IMULUP_PULL", env.pull.to_string())
         .env("IMULUP_HEAD_SHA", &env.head_sha)
         .env("IMULUP_USER", &env.user);
+    if let Some(dir) = &env.path_prepend {
+        let rest = std::env::var_os("PATH").unwrap_or_default();
+        let paths = std::iter::once(dir.clone()).chain(std::env::split_paths(&rest));
+        match std::env::join_paths(paths) {
+            Ok(path) => {
+                cmd.env("PATH", path);
+            }
+            Err(e) => {
+                return StepResult {
+                    output: format!("can't add {} to PATH: {e}", dir.display()),
+                    success: false,
+                };
+            }
+        }
+    }
     if let Some(u) = &env.run_as {
         cmd.uid(u.uid)
             .gid(u.gid)
@@ -222,6 +240,7 @@ mod tests {
             user: "u".into(),
             timeout: Duration::from_secs(10),
             run_as: None,
+            path_prepend: Some(tmp.path().join("bin")),
         };
         // SAFETY: test-only. The name is unique to this test, so no other test thread reads it
         // (a real flag's variable, like IMULUP_GH_TOKEN, would race with config parsing tests).
@@ -232,7 +251,7 @@ mod tests {
         let steps = vec![
             Step::Run {
                 run:
-                    "echo out; echo err >&2; echo token=${IMULUP_RUNNER_TEST_SECRET:-none} pull=$IMULUP_PULL"
+                    "echo out; echo err >&2; echo token=${IMULUP_RUNNER_TEST_SECRET:-none} pull=$IMULUP_PULL path=$PATH"
                         .into(),
             },
             Step::Run {
@@ -247,6 +266,8 @@ mod tests {
         assert!(r.output.contains("out\n"));
         assert!(r.output.contains("err\n"));
         assert!(r.output.contains("token=none pull=7"));
+        let first = format!("path={}:", tmp.path().join("bin").display());
+        assert!(r.output.contains(&first), "{}", r.output);
         assert!(!r.output.contains("never"));
 
         let slow = StepEnv {
