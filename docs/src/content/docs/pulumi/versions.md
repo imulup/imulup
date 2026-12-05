@@ -6,6 +6,9 @@ description: Pin the Pulumi CLI version per server, repository or project, and h
 By default, imulup runs whichever `pulumi` is on its `PATH`, or the one `--pulumi-bin` points to. You can instead pin a
 version, and imulup downloads that version of the Pulumi CLI, checks it, and caches it.
 
+The [Docker images](/install/docker/) don't include the Pulumi CLI. They set `IMULUP_PULUMI_VERSION` to the version
+they were built with, so they download it on first use, and repos can still pick another version.
+
 ## Choosing a version
 
 Versions can be set in three places. The most specific one wins:
