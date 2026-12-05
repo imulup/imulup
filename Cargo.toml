@@ -7,9 +7,14 @@ description = "Atlantis-style pull request automation for Pulumi"
 license = "Apache-2.0"
 authors = ["The imulup authors"]
 readme = "README.md"
+repository = "https://github.com/imulup/imulup"
+homepage = "https://docs.imulup.com/"
 keywords = ["pulumi", "atlantis", "gitops", "infrastructure", "github"]
 categories = ["command-line-utilities", "development-tools"]
-publish = false # distributed as container images
+publish = false # released as binaries and container images, not on crates.io
+
+[package.metadata.dist]
+dist = true
 
 [dependencies]
 anyhow = "1.0.104"
