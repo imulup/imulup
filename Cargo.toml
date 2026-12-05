@@ -65,3 +65,8 @@ caps = "0.5.6"
 [[test]]
 name = "privsep"
 harness = false
+
+# The profile dist builds release binaries with.
+[profile.dist]
+inherits = "release"
+lto = "thin"
