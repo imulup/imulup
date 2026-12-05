@@ -8,17 +8,17 @@ members = ["cargo:."]
 cargo-dist-version = "0.34.0"
 ci = "github"
 installers = ["shell"]
-targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"]
+# Static musl binaries run on any Linux, whatever its glibc. imulup is a server, so no macOS build.
+targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]
 install-path = "~/.local/bin"
 install-updater = false
 github-attestations = true
-pr-run-mode = "plan"
+pr-run-mode = "upload"
 
-# Ubuntu 22.04 builds Linux binaries that run on glibc 2.35 and newer.
 [dist.github-custom-runners]
-x86_64-unknown-linux-gnu = "ubuntu-22.04"
-aarch64-unknown-linux-gnu = "ubuntu-22.04-arm"
-aarch64-apple-darwin = "macos-15"
+global = "ubuntu-26.04"
+x86_64-unknown-linux-musl = "ubuntu-26.04"
+aarch64-unknown-linux-musl = "ubuntu-26.04-arm"
 
 # Pin the actions in the generated workflow to commits, like the other workflows. Bump these with
 # the versions Dependabot proposes elsewhere, then run `dist generate`.
