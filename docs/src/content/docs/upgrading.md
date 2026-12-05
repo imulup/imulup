@@ -25,7 +25,7 @@ docker compose -f deploy/compose.yaml up -d
   project, or `--pulumi-version` on the server. imulup then downloads that Pulumi CLI, verifies its checksum, and
   caches it under `<data-dir>/tools/`.
 
-- **New:** [prebuilt binaries](/install/binary/) for Linux (x86-64, arm64) and macOS (arm64), with a shell
+- **New:** [prebuilt binaries](/install/binary/) for Linux (x86-64, arm64, statically linked), with a shell
   installer, on each [GitHub release](https://github.com/imulup/imulup/releases).
 - **Changed: the Docker images.** They no longer bundle the Pulumi CLI, and they're built on slim language images
   instead of `pulumi/pulumi-*`. See [Docker](/install/docker/#images).

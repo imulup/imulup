@@ -13,7 +13,7 @@ targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]
 install-path = "~/.local/bin"
 install-updater = false
 github-attestations = true
-pr-run-mode = "upload"
+pr-run-mode = "plan"
 
 [dist.github-custom-runners]
 global = "ubuntu-26.04"

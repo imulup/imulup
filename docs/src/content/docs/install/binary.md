@@ -9,14 +9,13 @@ imulup is a single binary. To run it outside Docker, the host needs:
 - the Pulumi CLI, or access to `get.pulumi.com` so imulup can [download it](/pulumi/versions/)
 - the language runtimes your programs use
 
-Privilege separation works on Linux only. On macOS, imulup runs fine for development, but steps run as the same
-user as imulup.
+Privilege separation works on Linux only. imulup also builds and runs on macOS from source, which can help when
+developing it, but steps then run as the same user as imulup.
 
 ## Install a release
 
-Each [GitHub release](https://github.com/imulup/imulup/releases) has binaries for Linux on x86-64 and arm64, and for
-macOS on Apple silicon. The Linux binaries need glibc 2.35 or newer (Debian 12, Ubuntu 22.04, RHEL 10 and later).
-The shell installer picks the right archive and checks its checksum. For a server, install it system-wide:
+Each [GitHub release](https://github.com/imulup/imulup/releases) has Linux binaries for x86-64 and arm64. They're
+statically linked, so they run on any distribution, including Alpine. The shell installer picks the right archive and checks its checksum. For a server, install it system-wide:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -LsSf \
@@ -27,13 +26,13 @@ curl --proto '=https' --tlsv1.2 -LsSf \
 Without `sudo` and `IMULUP_UNMANAGED_INSTALL`, it installs to `~/.local/bin`. To pin a version, replace
 `latest/download` with `download/v0.5.0`.
 
-You can also download an archive such as `imulup-x86_64-unknown-linux-gnu.tar.xz` from the release, and check it
+You can also download an archive such as `imulup-x86_64-unknown-linux-musl.tar.xz` from the release, and check it
 against its `.sha256` file. Releases are built in GitHub Actions with
 [artifact attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations),
 so you can verify where an archive came from:
 
 ```sh
-gh attestation verify imulup-x86_64-unknown-linux-gnu.tar.xz --repo imulup/imulup
+gh attestation verify imulup-x86_64-unknown-linux-musl.tar.xz --repo imulup/imulup
 ```
 
 ## Build from source

@@ -92,7 +92,7 @@ by a `run` step or already present. Checkouts are reused between runs, so depend
 
 ## Running
 
-Install a [prebuilt binary](https://docs.imulup.com/install/binary/) for Linux or macOS from the
+Install a static [Linux binary](https://docs.imulup.com/install/binary/) from the
 [releases](https://github.com/imulup/imulup/releases), use a [container image](#docker), or build from source with
 `cargo build --release --locked`.
 
