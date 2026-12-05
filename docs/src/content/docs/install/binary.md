@@ -1,18 +1,43 @@
 ---
-title: From source
-description: Build imulup with Cargo and run it directly on a Linux host.
+title: Binary
+description: Install a prebuilt imulup binary, or build it from source, and run it directly on a Linux host.
 ---
 
-imulup is a single Rust binary. To run it outside Docker, the host needs:
+imulup is a single binary. To run it outside Docker, the host needs:
 
 - `git`
-- the Pulumi CLI, plus the language runtimes your programs use
-- a Rust toolchain, 1.88 or newer, to build it
+- the Pulumi CLI, or access to `get.pulumi.com` so imulup can [download it](/pulumi/versions/)
+- the language runtimes your programs use
 
-Privilege separation works on Linux only. On macOS, imulup runs fine for development, but steps run as the same
-user as imulup.
+Privilege separation works on Linux only. imulup also builds and runs on macOS from source, which can help when
+developing it, but steps then run as the same user as imulup.
 
-## Build
+## Install a release
+
+Each [GitHub release](https://github.com/imulup/imulup/releases) has Linux binaries for x86-64 and arm64. They're
+statically linked, so they run on any distribution, including Alpine. The shell installer picks the right archive and checks its checksum. For a server, install it system-wide:
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf \
+  https://github.com/imulup/imulup/releases/latest/download/imulup-installer.sh \
+  | sudo env IMULUP_UNMANAGED_INSTALL=/usr/local/bin sh
+```
+
+Without `sudo` and `IMULUP_UNMANAGED_INSTALL`, it installs to `~/.local/bin`. To pin a version, replace
+`latest/download` with `download/v0.5.0`.
+
+You can also download an archive such as `imulup-x86_64-unknown-linux-musl.tar.xz` from the release, and check it
+against its `.sha256` file. Releases are built in GitHub Actions with
+[artifact attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations),
+so you can verify where an archive came from:
+
+```sh
+gh attestation verify imulup-x86_64-unknown-linux-musl.tar.xz --repo imulup/imulup
+```
+
+## Build from source
+
+You need a Rust toolchain, 1.88 or newer.
 
 ```sh
 git clone https://github.com/imulup/imulup.git
@@ -20,6 +45,8 @@ cd imulup
 cargo build --release --locked
 sudo install -m 0755 target/release/imulup /usr/local/bin/imulup
 ```
+
+Either way, the rest of this page assumes the binary is at `/usr/local/bin/imulup`.
 
 ## Create the users
 

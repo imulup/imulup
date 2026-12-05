@@ -3,8 +3,14 @@ title: Upgrade notes
 description: What changed in each imulup release, and what to do when you upgrade.
 ---
 
-imulup follows [semantic versioning](https://semver.org/). Before 1.0, minor releases can change behavior. Read the
-notes for every version you skip. Each version is a [tag](https://github.com/imulup/imulup/tags) in the repository.
+imulup follows [semantic versioning](https://semver.org/). Before 1.0, a minor release (0.4 to 0.5) can include
+breaking changes, and a patch release (0.5.0 to 0.5.1) doesn't. Read the notes for every minor version you skip. Each
+version is a [release](https://github.com/imulup/imulup/releases) on GitHub, and
+[`CHANGELOG.md`](https://github.com/imulup/imulup/blob/main/CHANGELOG.md) lists every change.
+
+A breaking change is anything that can stop an existing setup working: removed or renamed flags and `IMULUP_*`
+variables, `imulup.yaml` fields and comment commands, changes to what an image tag contains, and data directory
+changes. This page explains each one and what to do about it.
 
 To upgrade a Docker deployment, change the image tag and recreate the container. State in `/data` carries over.
 
@@ -19,6 +25,8 @@ docker compose -f deploy/compose.yaml up -d
   project, or `--pulumi-version` on the server. imulup then downloads that Pulumi CLI, verifies its checksum, and
   caches it under `<data-dir>/tools/`.
 
+- **New:** [prebuilt binaries](/install/binary/) for Linux (x86-64, arm64, statically linked), with a shell
+  installer, on each [GitHub release](https://github.com/imulup/imulup/releases).
 - **Changed: the Docker images.** They no longer bundle the Pulumi CLI, and they're built on slim language images
   instead of `pulumi/pulumi-*`. See [Docker](/install/docker/#images).
 

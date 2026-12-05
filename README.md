@@ -92,6 +92,10 @@ by a `run` step or already present. Checkouts are reused between runs, so depend
 
 ## Running
 
+Install a static [Linux binary](https://docs.imulup.com/install/binary/) from the
+[releases](https://github.com/imulup/imulup/releases), use a [container image](#docker), or build from source with
+`cargo build --release --locked`.
+
 imulup authenticates to GitHub as either a **GitHub App** (recommended) or a user with a **token**.
 
 ### As a GitHub App
@@ -256,6 +260,9 @@ cargo fmt --check
 
 Linting is done with Clippy. The lint configuration is in `Cargo.toml` under `[lints]`: it enables `clippy::all` and `clippy::pedantic`, warns on `unwrap_used`, `dbg_macro`, and `todo`, and denies `unsafe_code`. `clippy.toml` allows `unwrap`/`expect` inside tests. CI (`.github/workflows/ci.yml`) runs fmt, clippy with `-D warnings`, the tests, a build at the minimum supported
 Rust version (1.88), and `cargo deny` (advisories and licenses) on every push and PR.
+
+Commits on `main` follow [Conventional Commits](https://www.conventionalcommits.org/), and releases follow
+[Semantic Versioning](https://semver.org/). See [CONTRIBUTING.md](CONTRIBUTING.md#releases) for how a release is cut.
 
 ## Contributing
 

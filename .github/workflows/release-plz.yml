@@ -1,0 +1,34 @@
+# Keeps a release PR open with the next version and its CHANGELOG.md entry, worked out from the
+# conventional commits merged since the last tag. Merging it doesn't release anything: a release
+# manager then tags the merge commit. See CONTRIBUTING.md.
+name: release-plz
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release-plz
+  cancel-in-progress: false
+
+jobs:
+  release-pr:
+    if: github.repository == 'imulup/imulup'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release-pr
+        env:
+          # Pull requests opened with GITHUB_TOKEN don't trigger CI. RELEASE_PLZ_TOKEN, a token that
+          # can push branches and open PRs, makes the checks run on the release PR.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}

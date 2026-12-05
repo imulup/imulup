@@ -1,0 +1,29 @@
+# release-plz opens a release PR that bumps the version in Cargo.toml and updates CHANGELOG.md from
+# the conventional commits since the last tag. It doesn't tag or publish: a release manager tags the
+# merged release PR, and the release workflow (dist) builds and publishes from the tag. See
+# CONTRIBUTING.md.
+[workspace]
+# imulup isn't on crates.io; the latest `v*` tag is the latest release.
+git_only = true
+git_tag_name = "v{{ version }}"
+publish = false
+git_release_enable = false
+semver_check = false
+# While imulup is 0.x, `feat` and breaking changes bump the minor version and everything else the patch.
+features_always_increment_minor = true
+pr_name = "chore: release v{{ version }}"
+pr_labels = ["release"]
+
+[changelog]
+commit_parsers = [
+  { message = "^Merge ", skip = true },
+  { message = "^chore: release", skip = true },
+  { message = "^feat", group = "Features" },
+  { message = "^fix", group = "Bug fixes" },
+  { message = "^perf", group = "Performance" },
+  { message = "^docs", group = "Documentation" },
+  { message = "^(build|chore\\(deps\\))", group = "Build and dependencies" },
+  { message = "^(ci|refactor|style|test|chore)", skip = true },
+  { message = ".*", group = "Other" },
+]
+protect_breaking_commits = true

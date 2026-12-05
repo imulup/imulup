@@ -1,6 +1,8 @@
 version: 2
 updates:
   - package-ecosystem: cargo
+    commit-message:
+      prefix: "chore(deps)"
     directory: /
     schedule:
       interval: weekly
@@ -11,6 +13,8 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: github-actions
+    commit-message:
+      prefix: "ci"
     directory: /
     schedule:
       interval: weekly
@@ -21,6 +25,8 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: docker
+    commit-message:
+      prefix: "build"
     directory: /
     schedule:
       interval: weekly
@@ -28,6 +34,8 @@ updates:
       default-days: 7
 
   - package-ecosystem: npm
+    commit-message:
+      prefix: "chore(docs)"
     directory: /docs
     schedule:
       interval: weekly
