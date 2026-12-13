@@ -8,7 +8,7 @@
 #
 # Language versions follow Pulumi's own images (pulumi/pulumi-docker-containers).
 ARG VARIANT=base
-ARG PULUMI_VERSION=3.277.0
+ARG PULUMI_VERSION=3.279.0
 ARG NODE_VERSION=26
 ARG PYTHON_VERSION=3.13
 ARG GO_VERSION=1.26.10
