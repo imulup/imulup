@@ -24,7 +24,7 @@ variable "VERSION" {
 }
 
 variable "PULUMI_VERSION" {
-  default = "3.277.0"
+  default = "3.279.0"
 }
 
 variable "LANGUAGES" {
